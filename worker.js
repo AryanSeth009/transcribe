@@ -4,9 +4,11 @@ import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transfo
 env.allowLocalModels = false;
 
 const MODELS = {
-  tiny: 'onnx-community/whisper-tiny',
-  base: 'onnx-community/whisper-base',
-  small: 'onnx-community/whisper-small',
+  tiny: { id: 'onnx-community/whisper-tiny' },
+  base: { id: 'onnx-community/whisper-base' },
+  small: { id: 'onnx-community/whisper-small' },
+  distil: { id: 'onnx-community/distil-small.en', english: true },
+  turbo: { id: 'onnx-community/whisper-large-v3-turbo', big: true },
 };
 
 const SR = 16000;
@@ -42,16 +44,22 @@ async function load(model, wantGpu) {
   };
   // Only ask for the graphics card when the browser can really give us one.
   // If it still fails, the page restarts this worker on the processor.
-  let gpu = false;
+  let adapter = null;
   if (wantGpu && self.navigator?.gpu) {
     try {
-      gpu = !!(await navigator.gpu.requestAdapter());
+      adapter = await navigator.gpu.requestAdapter();
     } catch {}
   }
-  const opts = gpu
-    ? { device: 'webgpu', dtype: { encoder_model: 'fp32', decoder_model_merged: 'q4' } }
-    : { device: 'wasm', dtype: 'q8' };
-  asr = await pipeline('automatic-speech-recognition', MODELS[model], { ...opts, progress_callback });
+  // Lighter weights where they don't cost accuracy: half precision or 4-bit on the
+  // graphics card, 8-bit on the processor.
+  const f16 = !!adapter?.features?.has('shader-f16');
+  const m = MODELS[model];
+  let opts;
+  if (!adapter) opts = { device: 'wasm', dtype: 'q8' };
+  else if (m.big)
+    opts = { device: 'webgpu', dtype: f16 ? { encoder_model: 'q4f16', decoder_model_merged: 'q4f16' } : { encoder_model: 'q4', decoder_model_merged: 'q4' } };
+  else opts = { device: 'webgpu', dtype: { encoder_model: f16 ? 'fp16' : 'fp32', decoder_model_merged: 'q4' } };
+  asr = await pipeline('automatic-speech-recognition', m.id, { ...opts, progress_callback });
   usedDevice = opts.device;
   loadedKey = key;
 }
@@ -120,7 +128,12 @@ function blocks(audio) {
   return out;
 }
 
-async function run({ id, audio, language, task }) {
+async function run({ id, audio, language, task, model }) {
+  if (MODELS[model].english) {
+    // English-only models refuse a language or task setting.
+    language = null;
+    task = null;
+  }
   const parts = blocks(audio);
   const segments = [];
   const t0 = performance.now();
@@ -134,7 +147,7 @@ async function run({ id, audio, language, task }) {
         stride_length_s: 5,
         return_timestamps: true,
         language: language || null,
-        task,
+        task: task || null,
         ...extra,
       });
     const toSegs = (res) => {

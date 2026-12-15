@@ -81,7 +81,7 @@ footer{border-top:2px solid var(--line);padding:18px 0;color:var(--soft);font-si
       <input type="file" id="pick" accept="audio/*,video/*,.mp3,.m4a,.wav,.ogg,.opus,.webm,.mp4,.aac,.flac" multiple>
       <div id="jobs"></div>
       <div class="how">
-        <div><h3>First run downloads the model</h3><p>Between 40 MB and 250 MB once, depending on quality. After that it is cached in your browser.</p></div>
+        <div><h3>First run downloads the model</h3><p>Between 40 MB and 560 MB once, depending on quality. After that it is cached in your browser.</p></div>
         <div><h3>Keep this tab open</h3><p>A 30 minute recording takes roughly 5 to 20 minutes on a laptop. Phones work but are slower.</p></div>
         <div><h3>Private by design</h3><p>Your audio is processed on your device and never uploaded. Close the tab and it is gone.</p></div>
       </div>
@@ -91,9 +91,11 @@ footer{border-top:2px solid var(--line);padding:18px 0;color:var(--soft);font-si
       <h2>Settings</h2>
       <label for="model">Quality</label>
       <select id="model">
-        <option value="tiny">Fast (about 40 MB)</option>
+        <option value="tiny">Fastest (about 40 MB)</option>
         <option value="base" selected>Balanced (about 80 MB)</option>
-        <option value="small">Best (about 250 MB)</option>
+        <option value="small">Accurate (about 250 MB)</option>
+        <option value="distil">English only, fast and accurate (about 170 MB)</option>
+        <option value="turbo">Best, needs a graphics card (about 560 MB)</option>
       </select>
       <label for="lang">Spoken language</label>
       <select id="lang"></select>
@@ -102,6 +104,8 @@ footer{border-top:2px solid var(--line);padding:18px 0;color:var(--soft);font-si
         <option value="transcribe">Text in the spoken language</option>
         <option value="translate">Translate to English</option>
       </select>
+      <p class="note" id="modelnote"></p>
+      <label class="check"><input type="checkbox" id="vad" checked> Skip silence (faster, fewer mistakes)</label>
       <label class="check"><input type="checkbox" id="gpu" checked> Use graphics card when possible</label>
       <p class="note" id="gpunote"></p>
     </aside>
@@ -131,10 +135,25 @@ try {
   const s = JSON.parse(localStorage.getItem(KEY) || '{}');
   for (const k of ['model', 'lang', 'task']) if (s[k] != null && [...$('#' + k).options].some((o) => o.value === s[k])) $('#' + k).value = s[k];
   if (typeof s.gpu === 'boolean') $('#gpu').checked = s.gpu;
+  if (typeof s.vad === 'boolean') $('#vad').checked = s.vad;
 } catch {}
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ model: $('#model').value, lang: $('#lang').value, task: $('#task').value, gpu: $('#gpu').checked })); } catch {} };
-for (const k of ['model', 'lang', 'task', 'gpu']) $('#' + k).addEventListener('change', save);
-const noGpu = () => { $('#gpu').checked = false; $('#gpu').disabled = true; $('#gpunote').textContent = 'No usable graphics card here, so the processor does the work. Chrome or Edge on a laptop is fastest.'; };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ model: $('#model').value, lang: $('#lang').value, task: $('#task').value, gpu: $('#gpu').checked, vad: $('#vad').checked })); } catch {} };
+for (const k of ['model', 'lang', 'task', 'gpu', 'vad']) $('#' + k).addEventListener('change', save);
+// English-only and graphics-card-only models change what the other settings mean.
+const syncModel = () => {
+  const m = $('#model').value, en = m === 'distil';
+  $('#lang').disabled = en; $('#task').disabled = en;
+  $('#modelnote').textContent = en ? 'This model only understands English, so language and translation are fixed.'
+    : m === 'turbo' ? 'Whisper large-v3-turbo: the most accurate, and much faster than its size suggests on a graphics card.' : '';
+};
+$('#model').addEventListener('change', syncModel);
+syncModel();
+const noGpu = () => {
+  $('#gpu').checked = false; $('#gpu').disabled = true;
+  $('#gpunote').textContent = 'No usable graphics card here, so the processor does the work. Chrome or Edge on a laptop is fastest.';
+  const t = $('#model option[value=turbo]'); t.disabled = true; t.textContent = 'Best (needs a graphics card, not available here)';
+  if ($('#model').value === 'turbo') { $('#model').value = 'small'; syncModel(); }
+};
 if (!navigator.gpu) noGpu(); else navigator.gpu.requestAdapter().then((a) => { if (!a) noGpu(); }, noGpu);
 
 // Header picture: a waveform.
@@ -166,7 +185,8 @@ function addJob(file) {
   el.innerHTML = `<div class="top"><div><h3></h3><div class="meta">Waiting</div></div><div class="tools"><button class="go" data-a="copy" hidden>Copy whole transcript</button><button data-a="cancel">Cancel</button></div></div><div class="bar"><i></i></div><div class="text"><p class="empty">Text will appear here as it is recognised.</p></div>`;
   el.querySelector('h3').textContent = file.name;
   $('#jobs').prepend(el);
-  const job = { id, file, el, segments: [], model: $('#model').value, lang: $('#lang').value, task: $('#task').value, gpu: $('#gpu').checked, state: 'queued' };
+  const en = $('#model').value === 'distil';
+  const job = { id, file, el, segments: [], model: $('#model').value, lang: en ? 'english' : $('#lang').value, task: en ? 'transcribe' : $('#task').value, gpu: $('#gpu').checked, vad: $('#vad').checked, state: 'queued' };
   el.querySelector('.tools').addEventListener('click', (e) => act(job, e.target.closest('button')?.dataset.a));
   queue.push(job);
   next();
@@ -195,6 +215,18 @@ async function next() {
     }
     job.length = audio.length / 16000;
     if (job.state !== 'running') return;
+    job.map = null;
+    if (job.vad) {
+      const spans = await findSpeech(job, audio);
+      if (job.state !== 'running') return;
+      if (spans) {
+        if (!spans.length) { finish(job); return; }
+        const c = compact(audio, spans);
+        audio = c.audio; job.map = c.pieces;
+        const skipped = job.length - audio.length / 16000;
+        job.skipped = skipped > 5 ? skipped : 0;
+      }
+    }
     if (!worker) newWorker();
     worker.postMessage({ type: 'run', id: job.id, audio, model: job.model, language: job.lang, task: job.task, gpu: job.gpu }, [audio.buffer]);
   } catch (e) {
@@ -202,13 +234,70 @@ async function next() {
   }
 }
 
+// Silence skipping: find speech in a separate worker, then join the speech into one
+// shorter recording and remember where each piece came from, to put the
+// timestamps back on the original clock. If anything fails, transcribe everything.
+let vadWorker = null;
+function findSpeech(job, audio) {
+  return new Promise((resolve) => {
+    meta(job, 'Finding where people speak');
+    try { vadWorker = new Worker(new URL('./vad.js', import.meta.url), { type: 'module' }); } catch { resolve(null); return; }
+    const end = (v) => { vadWorker?.terminate(); vadWorker = null; resolve(v); };
+    vadWorker.onmessage = ({ data: m }) => {
+      if (m.type === 'progress') { meta(job, `Finding where people speak: ${Math.round(m.f * 100)}%`); bar(job, m.f); }
+      else if (m.type === 'done') end(m.spans);
+      else end(null);
+    };
+    vadWorker.onerror = () => end(null);
+    vadWorker.postMessage({ audio: audio.slice() });
+  });
+}
+
+const GAP = 8000; // half a second of silence between joined pieces
+function compact(audio, spans) {
+  let len = 0;
+  for (const [a, b] of spans) len += b - a + GAP;
+  const out = new Float32Array(len);
+  const pieces = [];
+  let c = 0;
+  for (const [a, b] of spans) {
+    out.set(audio.subarray(a, b), c);
+    pieces.push({ c: c / 16000, o: a / 16000, len: (b - a) / 16000 });
+    c += b - a + GAP;
+  }
+  return { audio: out, pieces };
+}
+// Whisper's timestamps are approximate, so a line can spill a little into the
+// neighbouring piece. Count only pieces that hold a fair share of the line.
+function placeOnOriginal(job, seg) {
+  if (!job.map) return;
+  const { start: s, end: e } = seg;
+  const need = Math.min(3, 0.25 * Math.max(e - s, 0.1));
+  const hit = job.map.filter((p) => Math.min(e, p.c + p.len) - Math.max(s, p.c) >= need);
+  if (hit.length) {
+    const first = hit[0], last = hit[hit.length - 1];
+    seg.start = toOriginal(job, Math.max(s, first.c));
+    seg.end = Math.max(seg.start, toOriginal(job, Math.min(e, last.c + last.len)));
+  } else {
+    seg.start = toOriginal(job, s);
+    seg.end = Math.max(seg.start, toOriginal(job, e));
+  }
+}
+function toOriginal(job, t) {
+  if (!job.map) return t;
+  let p = job.map[0];
+  for (const q of job.map) { if (q.c <= t) p = q; else break; }
+  return p.o + Math.min(Math.max(t - p.c, 0), p.len);
+}
+
 function onMsg({ data: m }) {
   const job = current;
   if (!job) return;
   if (m.type === 'download') { meta(job, `Downloading the model, first time only: ${(m.loaded / 1e6).toFixed(0)} of ${(m.total / 1e6).toFixed(0)} MB`); bar(job, m.loaded / m.total); }
   else if (m.type === 'stage' && m.stage === 'loading') meta(job, 'Preparing the model');
-  else if (m.type === 'stage' && m.stage === 'transcribing') { job.device = m.device; bar(job, 0); meta(job, `Listening to ${dur(job.length)} of audio`); }
+  else if (m.type === 'stage' && m.stage === 'transcribing') { job.device = m.device; bar(job, 0); meta(job, `Listening to ${dur(job.length)} of audio${job.skipped ? `, skipping ${dur(job.skipped)} of silence` : ''}`); }
   else if (m.type === 'progress') {
+    for (const s of m.segments) placeOnOriginal(job, s);
     if (!job.segments.length && m.segments.length) { job.el.querySelector('.text').innerHTML = ''; job.el.querySelector('[data-a=copy]').hidden = false; }
     job.segments.push(...m.segments);
     appendSegs(job, m.segments);
@@ -220,6 +309,8 @@ function onMsg({ data: m }) {
     // The graphics card path failed: start again on the processor before giving up.
     if (job.gpu && !job.retried) {
       job.gpu = false; job.retried = true; job.segments = [];
+      // The large model is too slow on a processor, so fall back to the accurate one.
+      if (job.model === 'turbo') job.model = 'small';
       job.el.querySelector('.text').innerHTML = '<p class="empty">Retrying without the graphics card.</p>';
       worker?.terminate(); worker = null;
       queue.unshift(job); busy = false; current = null; next();
@@ -237,7 +328,7 @@ function appendSegs(job, segs) {
 function finish(job) {
   job.state = 'done';
   bar(job, 1);
-  meta(job, `Done. ${dur(job.length)} of audio, ${job.segments.length} lines`);
+  meta(job, `Done. ${dur(job.length)} of audio, ${job.segments.length} lines${job.skipped ? `, ${dur(job.skipped)} of silence skipped` : ''}`);
   if (!job.segments.length) job.el.querySelector('.text').innerHTML = '<p class="empty">No speech was found in this file.</p>';
   job.el.querySelector('.tools').innerHTML = `<button class="go" data-a="copy">Copy whole transcript</button><button data-a="txt">Download .txt</button><button data-a="srt">Subtitles .srt</button>`;
   done();
@@ -257,7 +348,8 @@ function done() { busy = false; current = null; next(); }
 const base = (n) => n.replace(/\.[^.]+$/, '');
 const asTxt = (job) => {
   const lang = LANGS.find(([v]) => v === job.lang)?.[1] || '';
-  const head = `Transcript of ${job.file.name} (Whisper '${job.model}' in the browser${job.lang ? `, language: ${lang}` : ''}${job.task === 'translate' ? ', translated to English' : ''})`;
+  const name = { tiny: 'whisper-tiny', base: 'whisper-base', small: 'whisper-small', distil: 'distil-small.en', turbo: 'whisper-large-v3-turbo' }[job.model];
+  const head = `Transcript of ${job.file.name} (${name} in the browser${job.lang ? `, language: ${lang}` : ''}${job.task === 'translate' ? ', translated to English' : ''})`;
   return head + '\n\n' + job.segments.map((s) => `[${ts(s.start)} - ${ts(s.end)}] ${s.text}`).join('\n') + '\n';
 };
 const asSrt = (job) => job.segments.map((s, i) => `${i + 1}\n${ts(s.start, ',')} --> ${ts(s.end, ',')}\n${s.text}\n`).join('\n');
@@ -286,7 +378,7 @@ async function act(job, a) {
   if (a === 'cancel') {
     const i = queue.indexOf(job);
     if (i >= 0) queue.splice(i, 1);
-    if (current === job) { worker?.terminate(); worker = null; done(); }
+    if (current === job) { worker?.terminate(); worker = null; vadWorker?.terminate(); vadWorker = null; done(); }
     job.el.remove();
   } else if (a === 'copy') {
     const b = job.el.querySelector('[data-a=copy]');
