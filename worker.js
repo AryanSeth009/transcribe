@@ -56,6 +56,43 @@ async function load(model, wantGpu) {
   loadedKey = key;
 }
 
+// Safety net for loops that still slip through: when a phrase of 1 to 12 words
+// repeats back to back more than twice (single words: more than four times),
+// keep two copies and mark the cut.
+export function collapseRepeats(text) {
+  const words = text.split(/\s+/).filter(Boolean);
+  if (words.length < 6) return text;
+  const norm = words.map((w) => w.toLowerCase().replace(/[^\p{L}\p{N}']/gu, ''));
+  const out = [];
+  let i = 0;
+  let cut = false;
+  while (i < words.length) {
+    let skipped = false;
+    for (let n = 1; n <= 12 && i + n * 3 <= words.length; n++) {
+      let reps = 1;
+      while (i + (reps + 1) * n <= words.length) {
+        let same = true;
+        for (let k = 0; k < n; k++) {
+          if (norm[i + k] !== norm[i + reps * n + k] || !norm[i + k]) {
+            same = false;
+            break;
+          }
+        }
+        if (!same) break;
+        reps++;
+      }
+      if (reps > (n === 1 ? 4 : 2)) {
+        out.push(...words.slice(i, i + 2 * n));
+        i += reps * n;
+        cut = skipped = true;
+        break;
+      }
+    }
+    if (!skipped) out.push(words[i++]);
+  }
+  return cut ? `${out.join(' ')} [repeats removed]` : text;
+}
+
 // Cut near each minute mark at the quietest moment, so a block rarely splits a word.
 function blocks(audio) {
   const out = [];
@@ -91,21 +128,34 @@ async function run({ id, audio, language, task }) {
     const [a, b] = parts[i];
     const offset = a / SR;
     const blockEnd = b / SR;
-    const res = await asr(audio.subarray(a, b), {
-      chunk_length_s: 30,
-      stride_length_s: 5,
-      return_timestamps: true,
-      language: language || null,
-      task,
-    });
-    const fresh = [];
-    for (const c of res.chunks || [{ text: res.text, timestamp: [0, blockEnd - offset] }]) {
-      const text = (c.text || '').trim();
-      if (!text) continue;
-      const s = Math.min(offset + (c.timestamp?.[0] ?? 0), blockEnd);
-      const e = Math.min(c.timestamp?.[1] != null ? offset + c.timestamp[1] : blockEnd, blockEnd);
-      fresh.push({ start: s, end: Math.max(e, s), text });
-    }
+    const decode = (extra) =>
+      asr(audio.subarray(a, b), {
+        chunk_length_s: 30,
+        stride_length_s: 5,
+        return_timestamps: true,
+        language: language || null,
+        task,
+        ...extra,
+      });
+    const toSegs = (res) => {
+      const list = [];
+      let looped = false;
+      for (const c of res.chunks || [{ text: res.text, timestamp: [0, blockEnd - offset] }]) {
+        const raw = (c.text || '').trim();
+        const text = collapseRepeats(raw);
+        if (text !== raw) looped = true;
+        if (!text) continue;
+        const s = Math.min(offset + (c.timestamp?.[0] ?? 0), blockEnd);
+        const e = Math.min(c.timestamp?.[1] != null ? offset + c.timestamp[1] : blockEnd, blockEnd);
+        list.push({ start: s, end: Math.max(e, s), text });
+      }
+      return { list, looped };
+    };
+    let { list: fresh, looped } = toSegs(await decode({}));
+    // Whisper sometimes gets stuck repeating a phrase on noisy or overlapping speech,
+    // and loses the rest of that stretch. Decode this minute again, this time
+    // forbidding any 8-token run (about 6 words) from repeating within a window.
+    if (looped) fresh = toSegs(await decode({ no_repeat_ngram_size: 8 })).list;
     segments.push(...fresh);
     post('progress', {
       id,
