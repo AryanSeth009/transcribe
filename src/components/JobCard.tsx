@@ -1,18 +1,55 @@
 import { useEffect, useRef, useState } from 'react';
-import { copy, download, timestamp, toSrt, toText } from '../lib/format';
-import { LANGUAGES, model as modelInfo } from '../lib/models';
+import { copy, download, timestamp, toSrt, toText, transcriptHeader } from '../lib/format';
+import { model as modelInfo } from '../lib/models';
 import type { Job } from '../lib/runner';
 
 const base = (n: string) => n.replace(/\.[^.]+$/, '');
 
 function header(job: Job) {
   const s = job.settings;
-  const english = modelInfo(s.model).english;
-  const lang = english ? 'English' : LANGUAGES.find(([v]) => v === s.language)?.[1];
-  return `Transcript of ${job.file.name} (${modelInfo(s.model).name} in the browser${(english || s.language) && lang ? `, language: ${lang}` : ''}${!english && s.task === 'translate' ? ', translated to English' : ''})`;
+  const m = modelInfo(s.model);
+  return transcriptHeader(job.file.name, m.name, m.english ? 'english' : s.language || null, m.english ? 'transcribe' : s.task);
 }
 
-export function JobCard({ job, onCancel }: { job: Job; onCancel: () => void }) {
+interface Props {
+  job: Job;
+  onCancel: () => void;
+  /** Present when accounts are available on this site. */
+  account?: { signedIn: boolean; onSave: () => void; onSignIn: () => void; onOpenHistory: () => void };
+}
+
+function SaveState({ job, account }: Pick<Props, 'job' | 'account'>) {
+  if (!account || job.state !== 'done' || !job.segments.length) return null;
+  if (job.saved === 'saved')
+    return (
+      <p className="save ok">
+        Saved to{' '}
+        <button className="link" onClick={account.onOpenHistory}>
+          My transcripts
+        </button>
+      </p>
+    );
+  if (job.saved === 'saving') return <p className="save">Saving to your account…</p>;
+  if (!account.signedIn)
+    return (
+      <p className="save">
+        <button className="link" onClick={account.onSignIn}>
+          Sign in
+        </button>{' '}
+        to keep this transcript in your account.
+      </p>
+    );
+  return (
+    <p className="save">
+      {job.saved === 'failed' && 'Saving failed. '}
+      <button className="link" onClick={account.onSave}>
+        {job.saved === 'failed' ? 'Try again' : 'Save to My transcripts'}
+      </button>
+    </p>
+  );
+}
+
+export function JobCard({ job, onCancel, account }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const count = job.segments.length;
@@ -36,6 +73,7 @@ export function JobCard({ job, onCancel }: { job: Job; onCancel: () => void }) {
         <div>
           <h3>{job.file.name}</h3>
           <div className="meta">{job.status}</div>
+          <SaveState job={job} account={account} />
         </div>
         <div className="tools">
           {count > 0 && job.state !== 'failed' && (

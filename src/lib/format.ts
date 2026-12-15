@@ -1,4 +1,5 @@
 import type { Segment } from '../types';
+import { LANGUAGES } from './models';
 
 const pad = (n: number, w = 2) => String(n).padStart(w, '0');
 
@@ -58,4 +59,10 @@ export async function copy(text: string): Promise<boolean> {
   }
   t.remove();
   return ok;
+}
+
+/** First line of a .txt transcript, e.g. "Transcript of call.mp3 (whisper-base in the browser, language: Hindi)". */
+export function transcriptHeader(fileName: string, modelName: string, language: string | null, task: string): string {
+  const lang = language ? LANGUAGES.find(([v]) => v === language)?.[1] : '';
+  return `Transcript of ${fileName} (${modelName} in the browser${lang ? `, language: ${lang}` : ''}${task === 'translate' ? ', translated to English' : ''})`;
 }

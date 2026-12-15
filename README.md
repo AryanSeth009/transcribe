@@ -16,6 +16,7 @@ Turn voice notes, calls and videos into timestamped text, right in the browser. 
 - Repetition loops are caught: that minute is decoded again with repeats forbidden, and any leftover repeats are collapsed.
 - Spoken language detected or chosen, with optional translation to English.
 - One-click **Copy whole transcript**, download as `.txt` (`[HH:MM:SS - HH:MM:SS] text`) or `.srt` subtitles.
+- Optional accounts (Google or email link, through Supabase): finished transcripts are saved to **My transcripts**, where they can be searched, read, copied, downloaded, renamed and deleted. Only text is stored, never audio. Without Supabase keys the site works as before, with no sign-in.
 
 ## Stack
 
@@ -24,15 +25,26 @@ React 19, TypeScript and Vite. Whisper runs through [Transformers.js](https://gi
 ```
 src/
   App.tsx                    page layout
-  components/                Header, DropZone, SettingsPanel, JobCard
+  components/                TopBar, Header, DropZone, SettingsPanel, JobCard, History, SignInDialog
   lib/runner.ts              job queue: decode, skip silence, transcribe
   lib/audio.ts               decoding, joining speech, mapping timestamps back
   lib/repeats.ts             repetition-loop clean-up
   lib/format.ts              timestamps, .txt and .srt output, copy and download
   lib/models.ts              model and language lists
+  lib/supabase.ts, auth.ts   optional Supabase client and sign-in
+  lib/history.ts             saved transcripts: save, list, search, rename, delete
+supabase/schema.sql          database table and access rules
   workers/whisper.worker.ts  Whisper
   workers/vad.worker.ts      Silero VAD
 ```
+
+## Set up accounts (Supabase)
+
+1. Create a free project at [supabase.com](https://supabase.com/dashboard).
+2. In **SQL Editor**, run [`supabase/schema.sql`](supabase/schema.sql). It creates the `transcripts` table with row-level security, so each person only sees their own.
+3. In **Authentication → URL Configuration**, set **Site URL** to your site (for example `https://your-app.vercel.app`) and add it under **Redirect URLs**, plus `http://localhost:5173` for development.
+4. Email sign-in links work out of the box. For Google: **Authentication → Sign In / Providers → Google**, turn it on and paste a Client ID and Secret from Google Cloud Console (OAuth client of type *Web application*, with the callback URL that Supabase shows as an authorized redirect URI).
+5. Copy the **Project URL** and the **anon / publishable key** (Project Settings → API) into `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`: in `.env.local` for development (see `.env.example`) and in Vercel under **Settings → Environment Variables**, then redeploy.
 
 ## Develop
 

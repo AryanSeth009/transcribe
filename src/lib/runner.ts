@@ -16,6 +16,8 @@ export interface Job {
   skipped: number;
   error?: string;
   retried?: boolean;
+  /** Saving to the signed-in account's history. */
+  saved?: 'saving' | 'saved' | 'failed';
   map: Piece[] | null;
 }
 
@@ -33,7 +35,15 @@ export class Transcriber {
   private whisper: Worker | null = null;
   private vad: Worker | null = null;
 
-  constructor(private onChange: () => void) {}
+  constructor(
+    private onChange: () => void,
+    private onDone: (job: Job) => void = () => {},
+  ) {}
+
+  /** Lets the page record extra state on a job, such as whether it was saved. */
+  patch(job: Job, p: Partial<Job>) {
+    this.update(job, p);
+  }
 
   get busy() {
     return !!this.current;
@@ -202,6 +212,7 @@ export class Transcriber {
       status: `Done. ${duration(job.length)} of audio, ${lines} line${lines === 1 ? '' : 's'}${job.skipped ? `, ${duration(job.skipped)} of silence skipped` : ''}`,
     });
     this.current = null;
+    if (lines) this.onDone(job);
     void this.next();
   }
 
