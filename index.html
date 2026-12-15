@@ -163,7 +163,7 @@ function addJob(file) {
   const id = Math.random().toString(36).slice(2);
   const el = document.createElement('article');
   el.className = 'job';
-  el.innerHTML = `<div class="top"><div><h3></h3><div class="meta">Waiting</div></div><div class="tools"><button data-a="cancel">Cancel</button></div></div><div class="bar"><i></i></div><div class="text"><p class="empty">Text will appear here as it is recognised.</p></div>`;
+  el.innerHTML = `<div class="top"><div><h3></h3><div class="meta">Waiting</div></div><div class="tools"><button class="go" data-a="copy" hidden>Copy whole transcript</button><button data-a="cancel">Cancel</button></div></div><div class="bar"><i></i></div><div class="text"><p class="empty">Text will appear here as it is recognised.</p></div>`;
   el.querySelector('h3').textContent = file.name;
   $('#jobs').prepend(el);
   const job = { id, file, el, segments: [], model: $('#model').value, lang: $('#lang').value, task: $('#task').value, gpu: $('#gpu').checked, state: 'queued' };
@@ -209,7 +209,7 @@ function onMsg({ data: m }) {
   else if (m.type === 'stage' && m.stage === 'loading') meta(job, 'Preparing the model');
   else if (m.type === 'stage' && m.stage === 'transcribing') { job.device = m.device; bar(job, 0); meta(job, `Listening to ${dur(job.length)} of audio`); }
   else if (m.type === 'progress') {
-    if (!job.segments.length && m.segments.length) job.el.querySelector('.text').innerHTML = '';
+    if (!job.segments.length && m.segments.length) { job.el.querySelector('.text').innerHTML = ''; job.el.querySelector('[data-a=copy]').hidden = false; }
     job.segments.push(...m.segments);
     appendSegs(job, m.segments);
     bar(job, m.done / m.total);
@@ -239,7 +239,7 @@ function finish(job) {
   bar(job, 1);
   meta(job, `Done. ${dur(job.length)} of audio, ${job.segments.length} lines`);
   if (!job.segments.length) job.el.querySelector('.text').innerHTML = '<p class="empty">No speech was found in this file.</p>';
-  job.el.querySelector('.tools').innerHTML = `<button class="go" data-a="copy">Copy text</button><button data-a="txt">Download .txt</button><button data-a="srt">Subtitles .srt</button>`;
+  job.el.querySelector('.tools').innerHTML = `<button class="go" data-a="copy">Copy whole transcript</button><button data-a="txt">Download .txt</button><button data-a="srt">Subtitles .srt</button>`;
   done();
 }
 
@@ -270,6 +270,18 @@ function download(name, text) {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
+// One click copies the whole transcript, with a fallback for browsers without the clipboard API.
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch {}
+  const t = document.createElement('textarea');
+  t.value = text; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0';
+  document.body.append(t); t.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch {}
+  t.remove();
+  return ok;
+}
+
 async function act(job, a) {
   if (a === 'cancel') {
     const i = queue.indexOf(job);
@@ -278,8 +290,9 @@ async function act(job, a) {
     job.el.remove();
   } else if (a === 'copy') {
     const b = job.el.querySelector('[data-a=copy]');
-    try { await navigator.clipboard.writeText(asTxt(job)); b.textContent = 'Copied'; } catch { b.textContent = 'Copy failed'; }
-    setTimeout(() => (b.textContent = 'Copy text'), 1800);
+    const label = b.textContent;
+    b.textContent = (await copy(asTxt(job))) ? 'Copied!' : 'Copy failed, use Download .txt';
+    setTimeout(() => (b.textContent = label), 2000);
   } else if (a === 'txt') download(`${base(job.file.name)}_transcript.txt`, asTxt(job));
   else if (a === 'srt') download(`${base(job.file.name)}.srt`, asSrt(job));
 }
