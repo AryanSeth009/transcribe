@@ -47,6 +47,15 @@ export function SettingsPanel({ settings, onChange, gpu }: Props) {
         <option value="translate">Translate to English</option>
       </select>
 
+      <label htmlFor="vocab">Names and words to spell right</label>
+      <textarea
+        id="vocab"
+        rows={3}
+        placeholder="e.g. Sumedha, Dremel POC, Eigi"
+        value={settings.vocabulary}
+        onChange={(e) => set({ vocabulary: e.target.value })}
+      />
+      <p className="note">Comma or one per line. Close mishearings in the transcript are corrected to these spellings.</p>
       <label className="check">
         <input id="vad" type="checkbox" checked={settings.skipSilence} onChange={(e) => set({ skipSilence: e.target.checked })} /> Skip silence (faster, fewer mistakes)
       </label>

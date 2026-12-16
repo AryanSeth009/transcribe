@@ -1,6 +1,8 @@
 import { compact, decodeFile, placeOnOriginal, SR, type Piece } from './audio';
 import { duration } from './format';
+import { applyVocabulary, parseVocabulary } from './vocab';
 import type { Segment, Settings, VadMessage, WhisperMessage } from '../types';
+import type { Target } from './translate';
 
 export type JobState = 'queued' | 'running' | 'done' | 'failed';
 
@@ -18,6 +20,9 @@ export interface Job {
   retried?: boolean;
   /** Saving to the signed-in account's history. */
   saved?: 'saving' | 'saved' | 'failed';
+  /** Hindi or English versions made after transcription, and which one is shown. */
+  translations?: Partial<Record<Target, Segment[]>>;
+  viewLang?: 'original' | Target;
   map: Piece[] | null;
 }
 
@@ -175,7 +180,8 @@ export class Transcriber {
         else this.update(job, { progress: 0, status: `Listening to ${duration(job.length)} of audio${job.skipped ? `, skipping ${duration(job.skipped)} of silence` : ''}` });
         break;
       case 'progress': {
-        const fresh = m.segments.map((s) => placeOnOriginal(job.map, s));
+        const terms = parseVocabulary(job.settings.vocabulary ?? '');
+        const fresh = m.segments.map((s) => ({ ...placeOnOriginal(job.map, s), text: applyVocabulary(s.text, terms) }));
         const left = (m.elapsed / m.done) * (m.total - m.done);
         this.update(job, {
           segments: [...job.segments, ...fresh],
@@ -224,4 +230,10 @@ export class Transcriber {
     }
     void this.next();
   }
+}
+
+/** The lines currently shown for a job: the original or a translation. */
+export function visibleSegments(job: Job): Segment[] {
+  const v = job.viewLang;
+  return (v && v !== 'original' && job.translations?.[v]) || job.segments;
 }

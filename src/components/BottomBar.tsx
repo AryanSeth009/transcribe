@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { copy, download, duration, toSrt, toText } from '../lib/format';
+import { copy, duration, toText } from '../lib/format';
 import { baseName, jobHeader } from '../lib/jobText';
-import type { Job } from '../lib/runner';
+import { visibleSegments, type Job } from '../lib/runner';
+import { TARGET_NAME } from '../lib/translate';
+import { ExportMenu } from './ExportMenu';
 import { Icon } from './Icon';
 
 /** Floating bar for the selected file: progress and the main actions. */
@@ -11,7 +13,10 @@ export function BottomBar({ job, onCancel }: { job: Job | null; onCancel: (id: s
   const done = job.state === 'done';
   const has = job.segments.length > 0;
   const working = job.state === 'running' || job.state === 'queued';
-  const text = () => toText(jobHeader(job), job.segments);
+  const segs = visibleSegments(job);
+  const lang = job.viewLang && job.viewLang !== 'original' ? ` (${TARGET_NAME[job.viewLang]})` : '';
+  const header = jobHeader(job) + (lang ? ` — translated to${lang.replace(/[()]/g, '')}` : '');
+  const text = () => toText(header, segs);
 
   return (
     <div className="dock glass" role="region" aria-label="Selected file">
@@ -44,16 +49,7 @@ export function BottomBar({ job, onCancel }: { job: Job | null; onCancel: (id: s
           <Icon name={copied === 'Copied!' ? 'check' : 'copy'} size={18} />
           <span>{copied ?? 'Copy whole transcript'}</span>
         </button>
-        {done && has && (
-          <>
-            <button className="round" data-a="txt" title="Download .txt" aria-label="Download .txt" onClick={() => download(`${baseName(job.file.name)}_transcript.txt`, text())}>
-              <Icon name="download" size={18} />
-            </button>
-            <button className="round" data-a="srt" title="Download .srt subtitles" aria-label="Download .srt subtitles" onClick={() => download(`${baseName(job.file.name)}.srt`, toSrt(job.segments))}>
-              <Icon name="subtitles" size={18} />
-            </button>
-          </>
-        )}
+        {done && has && <ExportMenu compact doc={{ title: baseName(job.file.name) + lang, header, segments: segs }} />}
         {working && (
           <button className="round" data-a="cancel" title="Cancel" aria-label="Cancel" onClick={() => onCancel(job.id)}>
             <Icon name="x" size={18} />

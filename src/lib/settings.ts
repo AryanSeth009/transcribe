@@ -3,7 +3,7 @@ import { MODELS } from './models';
 import type { Settings } from '../types';
 
 const KEY = 'transcribe-settings';
-const DEFAULTS: Settings = { model: 'base', language: '', task: 'transcribe', gpu: true, skipSilence: true };
+const DEFAULTS: Settings = { model: 'base', language: '', task: 'transcribe', gpu: true, skipSilence: true, vocabulary: '' };
 
 function load(): Settings {
   try {

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { timestamp } from '../lib/format';
-import type { Job } from '../lib/runner';
+import { visibleSegments, type Job } from '../lib/runner';
+import { TranslateControl } from './TranslateControl';
 
 export interface Account {
   signedIn: boolean;
@@ -41,7 +42,8 @@ export function SaveState({ job, account }: { job: Job; account?: Account }) {
 }
 
 /** The selected file's transcript, filling in live while it is worked on. */
-export function TranscriptView({ job, account }: { job: Job; account?: Account }) {
+export function TranscriptView({ job, account, onPatch }: { job: Job; account?: Account; onPatch: (p: Partial<Job>) => void }) {
+  const segs = visibleSegments(job);
   const box = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
   const count = job.segments.length;
@@ -58,6 +60,15 @@ export function TranscriptView({ job, account }: { job: Job; account?: Account }
           <p className="meta">{job.status}</p>
           <SaveState job={job} account={account} />
         </div>
+        {job.state === 'done' && job.segments.length > 0 && (
+          <TranslateControl
+            segments={job.segments}
+            translations={job.translations ?? {}}
+            view={job.viewLang ?? 'original'}
+            onTranslated={(t, s) => onPatch({ translations: { ...job.translations, [t]: s } })}
+            onView={(v) => onPatch({ viewLang: v })}
+          />
+        )}
       </div>
       <div
         className="text"
@@ -70,7 +81,7 @@ export function TranscriptView({ job, account }: { job: Job; account?: Account }
         {job.error ? (
           <p className="err">{job.error}</p>
         ) : count ? (
-          job.segments.map((s, i) => (
+          segs.map((s, i) => (
             <div className="seg" key={i}>
               <b>{timestamp(s.start)}</b>
               <span>{s.text}</span>

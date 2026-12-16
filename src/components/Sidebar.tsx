@@ -1,7 +1,9 @@
 import type { Session } from '@supabase/supabase-js';
 import { signOut } from '../lib/auth';
+import type { Workspace } from '../lib/teams';
 import type { View } from '../types';
 import { Icon } from './Icon';
+import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 
 interface Props {
   view: View;
@@ -10,6 +12,10 @@ interface Props {
   onSignIn: () => void;
   onNew: () => void;
   recent: { id: string; title: string }[];
+  workspaces: Workspace[];
+  workspaceId: string | null;
+  onWorkspace: (id: string | null) => void;
+  onWorkspaceCreated: (id: string) => void;
 }
 
 export function Brand() {
@@ -23,7 +29,7 @@ export function Brand() {
   );
 }
 
-export function Sidebar({ view, session, accounts, onSignIn, onNew, recent }: Props) {
+export function Sidebar({ view, session, accounts, onSignIn, onNew, recent, workspaces, workspaceId, onWorkspace, onWorkspaceCreated }: Props) {
   return (
     <nav className="sidebar glass" aria-label="Main">
       <Brand />
@@ -31,13 +37,15 @@ export function Sidebar({ view, session, accounts, onSignIn, onNew, recent }: Pr
         <Icon name="plus" size={18} /> New transcript
       </button>
 
+      {accounts && session && <WorkspaceSwitcher workspaces={workspaces} current={workspaceId} onPick={onWorkspace} onCreated={onWorkspaceCreated} />}
+
       <h4>Menu</h4>
       <a className="nav-item" href="#" aria-current={view === 'home' ? 'page' : undefined}>
         <Icon name="home" /> Transcribe
       </a>
       {accounts && (
         <a className="nav-item" href="#history" aria-current={view === 'history' ? 'page' : undefined}>
-          <Icon name="library" /> My transcripts
+          <Icon name="library" /> {workspaceId ? 'Team transcripts' : 'My transcripts'}
         </a>
       )}
 
@@ -86,7 +94,7 @@ export function Sidebar({ view, session, accounts, onSignIn, onNew, recent }: Pr
 }
 
 /** Phone layout: a slim header and a tab bar at the bottom. */
-export function MobileBar({ view, session, accounts, onSignIn }: Omit<Props, 'onNew' | 'recent'>) {
+export function MobileBar({ view, session, accounts, onSignIn }: Pick<Props, 'view' | 'session' | 'accounts' | 'onSignIn'>) {
   return (
     <>
       <header className="mobile-top glass">

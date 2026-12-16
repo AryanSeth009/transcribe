@@ -13,6 +13,8 @@ export interface Settings {
   task: Task;
   gpu: boolean;
   skipSilence: boolean;
+  /** Names and jargon to spell correctly, one per line or comma separated. */
+  vocabulary: string;
 }
 
 /** Messages the Whisper worker receives. */

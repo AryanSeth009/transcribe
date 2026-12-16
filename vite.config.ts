@@ -17,12 +17,17 @@ export default defineConfig(({ mode }) => {
     'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
     'SUPABASE_PUBLISHABLE_KEY',
   ]);
+  const google = pick(env, ['VITE_GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_ID']);
+  const notion = pick(env, ['VITE_NOTION_CLIENT_ID', 'NOTION_CLIENT_ID']);
   return {
     plugins: [react()],
     worker: { format: 'es' },
     define: {
       'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(url),
       'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(key),
+      // Public OAuth client ids (not secrets) for the optional Google Docs and Notion exports.
+      'import.meta.env.VITE_GOOGLE_CLIENT_ID': JSON.stringify(google),
+      'import.meta.env.VITE_NOTION_CLIENT_ID': JSON.stringify(notion),
     },
     // Transformers.js and ONNX Runtime load their own WebAssembly at run time.
     optimizeDeps: { exclude: ['@huggingface/transformers', 'onnxruntime-web'] },
