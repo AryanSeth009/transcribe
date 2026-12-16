@@ -15,16 +15,16 @@
 }
 * { box-sizing: border-box; min-width: 0; }
 html, body { margin: 0; height: 100%; }
-body { background: #120e0b; color: var(--ink); font: 16px/1.5 Figtree, system-ui, sans-serif; overflow-x: clip; -webkit-font-smoothing: antialiased; }
+body { background: #050c0e; color: var(--ink); font: 16px/1.5 Figtree, system-ui, sans-serif; overflow-x: clip; -webkit-font-smoothing: antialiased; }
 h1, h2, h3, h4 { margin: 0; line-height: 1.1; font-weight: 700; }
 a { color: inherit; }
 button, input, select { font: inherit; color: inherit; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
 .icon { flex: none; }
 
-/* Background: a dim, cosy room at evening (public/room.jpg, drawn for this project), softly out of focus behind the glass. */
-.ambient { position: fixed; inset: 0; z-index: -1; background: #120e0b url('/room.jpg') center / cover no-repeat; transform: scale(1.04); filter: blur(3px) saturate(1.1); }
-.ambient::after { content: ''; position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 40%, transparent 40%, rgb(10 7 5 / 0.55)); }
+/* Background: the chosen photo (public/bg.jpg), softly out of focus behind the glass. */
+.ambient { position: fixed; inset: 0; z-index: -1; background: #050c0e url('/bg.jpg') center / cover no-repeat; transform: scale(1.04); filter: blur(3px) saturate(1.1); }
+.ambient::after { content: ''; position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 40%, transparent 40%, rgb(2 6 8 / 0.6)); }
 
 .glass { background: var(--glass); border: 1px solid var(--line); border-radius: var(--r); backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%); }
 
@@ -45,7 +45,7 @@ button.link { padding: 0; color: var(--accent); font-weight: 600; text-decoratio
 
 /* App window */
 .app { min-height: 100dvh; padding: 24px; }
-.shell { max-width: 1480px; margin: 0 auto; height: calc(100dvh - 48px); display: grid; grid-template-columns: 240px minmax(0, 1fr) 310px; border-radius: 28px; border: 1px solid rgb(255 255 255 / 0.14); background: rgb(22 18 15 / 0.45); backdrop-filter: blur(34px) saturate(150%); -webkit-backdrop-filter: blur(34px) saturate(150%); box-shadow: 0 30px 80px rgb(0 0 0 / 0.45); overflow: hidden; }
+.shell { max-width: 1480px; margin: 0 auto; height: calc(100dvh - 48px); display: grid; grid-template-columns: 240px minmax(0, 1fr) 310px; border-radius: 28px; border: 1px solid rgb(255 255 255 / 0.14); background: rgb(10 18 21 / 0.42); backdrop-filter: blur(34px) saturate(150%); -webkit-backdrop-filter: blur(34px) saturate(150%); box-shadow: 0 30px 80px rgb(0 0 0 / 0.45); overflow: hidden; }
 .main { overflow-y: auto; padding: 20px 24px 140px; display: grid; grid-auto-rows: max-content; gap: 24px; align-content: start; }
 .side { overflow-y: auto; padding: 20px 20px 140px 0; display: grid; grid-auto-rows: max-content; gap: 16px; align-content: start; }
 .has-dock .sidebar { padding-bottom: 100px; }
@@ -209,7 +209,9 @@ select:disabled { opacity: 0.55; }
   .crumbs { display: none; }
   .hero { grid-template-columns: minmax(0, 1fr); padding: 22px 18px; }
   .hero-art { order: -1; height: 80px; margin: -6px 0 -8px; }
-  .row { grid-template-columns: 40px minmax(0, 1fr) 54px; gap: 12px; padding: 10px; }
+  .row { grid-template-columns: 40px minmax(0, 1fr) 54px; gap: 12px; padding: 10px; background: rgb(5 12 14 / 0.45); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+  .ambient::after { background: rgb(2 6 8 / 0.45); }
+  .block h2, .history h2 { text-shadow: 0 2px 12px rgb(0 0 0 / 0.6); }
   .row .num, .row .lines, .row .len { display: none; }
   .text { max-height: 55vh; }
   .seg { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 6px 4px; }
