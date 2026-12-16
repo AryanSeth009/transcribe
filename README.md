@@ -44,7 +44,7 @@ supabase/schema.sql          database table and access rules
 2. In **SQL Editor**, run [`supabase/schema.sql`](supabase/schema.sql). It creates the `transcripts` table with row-level security, so each person only sees their own.
 3. In **Authentication → URL Configuration**, set **Site URL** to your site (for example `https://your-app.vercel.app`) and add it under **Redirect URLs**, plus `http://localhost:5173` for development.
 4. Email sign-in links work out of the box. For Google: **Authentication → Sign In / Providers → Google**, turn it on and paste a Client ID and Secret from Google Cloud Console (OAuth client of type *Web application*, with the callback URL that Supabase shows as an authorized redirect URI).
-5. Copy the **Project URL** and the **anon / publishable key** (Project Settings → API) into `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`: in `.env.local` for development (see `.env.example`) and in Vercel under **Settings → Environment Variables**, then redeploy.
+5. If you connected Supabase to Vercel with the Vercel integration, the keys are already there: the app also reads `NEXT_PUBLIC_SUPABASE_URL` / `SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` / `SUPABASE_ANON_KEY` (never the service-role key). Redeploy once after connecting. Otherwise, copy the **Project URL** and the **anon / publishable key** (Project Settings → API) into `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`: in `.env.local` for development (see `.env.example`) and in Vercel under **Settings → Environment Variables**, then redeploy.
 
 ## Develop
 
