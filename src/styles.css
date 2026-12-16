@@ -22,13 +22,9 @@ button, input, select { font: inherit; color: inherit; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
 .icon { flex: none; }
 
-/* Background: warm lamp light and a cool corner, blurred like a room behind glass. */
-.ambient { position: fixed; inset: -10%; z-index: -1; filter: blur(60px); background:
-  radial-gradient(40% 45% at 12% 30%, rgb(196 120 52 / 0.55), transparent 70%),
-  radial-gradient(35% 40% at 88% 75%, rgb(173 96 40 / 0.45), transparent 70%),
-  radial-gradient(45% 50% at 70% 10%, rgb(30 92 88 / 0.5), transparent 70%),
-  radial-gradient(50% 50% at 30% 95%, rgb(70 44 30 / 0.7), transparent 70%),
-  #120e0b; }
+/* Background: a dim, cosy room at evening (public/room.jpg, drawn for this project), softly out of focus behind the glass. */
+.ambient { position: fixed; inset: 0; z-index: -1; background: #120e0b url('/room.jpg') center / cover no-repeat; transform: scale(1.04); filter: blur(3px) saturate(1.1); }
+.ambient::after { content: ''; position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 40%, transparent 40%, rgb(10 7 5 / 0.55)); }
 
 .glass { background: var(--glass); border: 1px solid var(--line); border-radius: var(--r); backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%); }
 
