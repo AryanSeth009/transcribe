@@ -38,3 +38,4 @@ export type VadMessage =
   | { type: 'progress'; f: number }
   | { type: 'done'; spans: [number, number][] }
   | { type: 'error'; message: string };
+export type View = 'home' | 'history';

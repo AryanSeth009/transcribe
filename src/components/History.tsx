@@ -18,7 +18,7 @@ function Item({ t, onDeleted, onRenamed }: { t: SavedTranscript; onDeleted: () =
   };
 
   return (
-    <article className="job saved">
+    <article className="saved glass">
       <div className="top">
         <div>
           {editing ? (
@@ -49,7 +49,7 @@ function Item({ t, onDeleted, onRenamed }: { t: SavedTranscript; onDeleted: () =
           </div>
         </div>
         <div className="tools">
-          <button className="go" onClick={async () => flash((await copy(textOf(t))) ? 'Copied!' : 'Copy failed')}>
+          <button className="primary" onClick={async () => flash((await copy(textOf(t))) ? 'Copied!' : 'Copy failed')}>
             {msg ?? 'Copy whole transcript'}
           </button>
           <button onClick={() => setOpen(!open)} aria-expanded={open}>
@@ -119,7 +119,7 @@ export function History({ session, onSignIn, refreshKey }: { session: Session | 
       <section className="history">
         <h2>My transcripts</h2>
         <p>Sign in to see the transcripts you have saved.</p>
-        <button className="go" onClick={onSignIn}>
+        <button className="primary" onClick={onSignIn}>
           Sign in
         </button>
       </section>
@@ -134,7 +134,7 @@ export function History({ session, onSignIn, refreshKey }: { session: Session | 
       {error && <p className="err">{error}</p>}
       {items === null && !error && <p className="empty">Loading…</p>}
       {items?.length === 0 && <p className="empty">{search ? 'Nothing matches that search.' : 'Nothing saved yet. Finished transcripts are saved here automatically while you are signed in.'}</p>}
-      <div className="jobs">
+      <div className="saved-list">
         {items?.map((t) => (
           <Item
             key={t.id}

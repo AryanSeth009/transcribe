@@ -19,8 +19,8 @@ export function SettingsPanel({ settings, onChange, gpu }: Props) {
   }, [noGpu, info.gpuOnly, settings, onChange]);
 
   return (
-    <aside className="settings">
-      <h2>Settings</h2>
+    <section className="card glass settings" id="settings">
+      <h3>Settings</h3>
       <label htmlFor="model">Quality</label>
       <select id="model" value={settings.model} onChange={(e) => set({ model: e.target.value as ModelKey })}>
         {MODELS.map((m) => (
@@ -54,6 +54,6 @@ export function SettingsPanel({ settings, onChange, gpu }: Props) {
         <input id="gpu" type="checkbox" checked={settings.gpu && !noGpu} disabled={noGpu} onChange={(e) => set({ gpu: e.target.checked })} /> Use graphics card when possible
       </label>
       {noGpu && <p className="note">No usable graphics card here, so the processor does the work. Chrome or Edge on a laptop is fastest.</p>}
-    </aside>
+    </section>
   );
 }

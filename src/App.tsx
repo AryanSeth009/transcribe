@@ -1,22 +1,20 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { DropZone } from './components/DropZone';
-import { Header } from './components/Header';
+import { BottomBar } from './components/BottomBar';
+import { Hero } from './components/Hero';
 import { History } from './components/History';
-import { JobCard } from './components/JobCard';
+import { Icon } from './components/Icon';
+import { JobList } from './components/JobList';
 import { SettingsPanel } from './components/SettingsPanel';
+import { SidePanel } from './components/SidePanel';
+import { MobileBar, Sidebar } from './components/Sidebar';
 import { SignInDialog } from './components/SignInDialog';
-import { TopBar, type View } from './components/TopBar';
+import { TranscriptView, type Account } from './components/TranscriptView';
 import { useSession } from './lib/auth';
-import { saveTranscript } from './lib/history';
+import { listTranscripts, saveTranscript } from './lib/history';
 import { Transcriber, type Job } from './lib/runner';
 import { useGpu, useSettings } from './lib/settings';
 import { supabase } from './lib/supabase';
-
-const HOW = [
-  ['First run downloads the model', 'Between 40 MB and 560 MB once, depending on quality. After that it is cached in your browser.'],
-  ['Keep this tab open', 'A 30 minute recording takes roughly 5 to 20 minutes on a laptop. Phones work but are slower.'],
-  ['Private by design', 'Your audio is processed on your device and never uploaded. If you sign in, only the text is saved to your account.'],
-];
+import type { View } from './types';
 
 const viewFromHash = (): View => (window.location.hash === '#history' ? 'history' : 'home');
 
@@ -27,8 +25,12 @@ export default function App() {
   const accounts = !!supabase;
   const [view, setView] = useState<View>(viewFromHash);
   const [signIn, setSignIn] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [over, setOver] = useState(false);
+  const [recent, setRecent] = useState<{ id: string; title: string }[]>([]);
   const [savedCount, bumpSaved] = useReducer((n: number) => n + 1, 0);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
+  const picker = useRef<HTMLInputElement>(null);
 
   const sessionRef = useRef(session);
   sessionRef.current = session;
@@ -49,6 +51,7 @@ export default function App() {
 
   // Finished transcripts are saved automatically while signed in.
   runner.current ??= new Transcriber(rerender, (job) => void save(job));
+  const t = runner.current;
 
   useEffect(() => {
     const onHash = () => setView(viewFromHash());
@@ -56,10 +59,21 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  // Close the sign-in window once signed in.
   useEffect(() => {
     if (session) setSignIn(false);
   }, [session]);
+
+  // A few recent saved transcripts for the sidebar.
+  useEffect(() => {
+    if (!session) {
+      setRecent([]);
+      return;
+    }
+    listTranscripts('').then(
+      (list) => setRecent(list.slice(0, 5).map((x) => ({ id: x.id, title: x.title }))),
+      () => setRecent([]),
+    );
+  }, [session, savedCount]);
 
   // Warn before closing the tab in the middle of a transcription.
   useEffect(() => {
@@ -70,51 +84,78 @@ export default function App() {
     return () => window.removeEventListener('beforeunload', warn);
   }, []);
 
-  const t = runner.current;
-  const account = accounts
-    ? (job: Job) => ({
-        signedIn: !!session,
-        onSave: () => void save(job),
-        onSignIn: () => setSignIn(true),
-        onOpenHistory: () => (window.location.hash = 'history'),
-      })
-    : undefined;
+  const add = (files: File[]) => {
+    if (!files.length) return;
+    files.forEach((f) => t.add(f, settings));
+    // Show the first of the new files: it is the one that runs first.
+    setSelected(t.jobs[files.length - 1]?.id ?? null);
+    if (view !== 'home') window.location.hash = '';
+  };
+
+  // Files can be dropped anywhere on the page.
+  const drag = {
+    onDragOver: (e: React.DragEvent) => {
+      if (![...e.dataTransfer.types].includes('Files')) return;
+      e.preventDefault();
+      setOver(true);
+    },
+    onDragLeave: (e: React.DragEvent) => {
+      if (!e.relatedTarget) setOver(false);
+    },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      setOver(false);
+      add([...e.dataTransfer.files]);
+    },
+  };
+
+  const job = t.jobs.find((j) => j.id === selected) ?? t.jobs[0] ?? null;
+  const account = (j: Job): Account | undefined =>
+    accounts
+      ? {
+          signedIn: !!session,
+          onSave: () => void save(j),
+          onSignIn: () => setSignIn(true),
+          onOpenHistory: () => (window.location.hash = 'history'),
+        }
+      : undefined;
+  const newTranscript = () => {
+    window.location.hash = '';
+    picker.current?.click();
+  };
 
   return (
-    <>
-      <TopBar view={view} session={session} accounts={accounts} onSignIn={() => setSignIn(true)} />
-      {view === 'home' && <Header />}
-      <main>
-        {view === 'history' ? (
-          <div className="wrap">
+    <div className={`app${job ? ' has-dock' : ''}`} {...drag}>
+      <div className="ambient" aria-hidden="true" />
+      <MobileBar view={view} session={session} accounts={accounts} onSignIn={() => setSignIn(true)} />
+      <div className="shell glass-frame">
+        <Sidebar view={view} session={session} accounts={accounts} onSignIn={() => setSignIn(true)} onNew={newTranscript} recent={recent} />
+        <main className="main">
+          <div className="crumbs">
+            <a href="#">Home</a>
+            <Icon name="chevron" size={14} />
+            <span>{view === 'history' ? 'My transcripts' : 'New transcript'}</span>
+          </div>
+          {view === 'history' ? (
             <History session={session} onSignIn={() => setSignIn(true)} refreshKey={savedCount} />
-          </div>
-        ) : (
-          <div className="wrap layout">
-            <section>
-              <DropZone onFiles={(files) => files.forEach((f) => t.add(f, settings))} />
-              <div className="jobs">
-                {t.jobs.map((job) => (
-                  <JobCard key={job.id} job={job} onCancel={() => t.cancel(job.id)} account={account?.(job)} />
-                ))}
-              </div>
-              <div className="how">
-                {HOW.map(([h, p]) => (
-                  <div key={h}>
-                    <h3>{h}</h3>
-                    <p>{p}</p>
-                  </div>
-                ))}
-              </div>
-            </section>
-            <SettingsPanel settings={settings} onChange={setSettings} gpu={gpu} />
-          </div>
-        )}
-      </main>
-      <footer>
-        <div className="wrap">Powered by OpenAI Whisper and Silero VAD, running in your browser with Transformers.js and ONNX Runtime.</div>
-      </footer>
+          ) : (
+            <>
+              <Hero ref={picker} over={over} onFiles={add} onPick={() => picker.current?.click()} />
+              <JobList jobs={t.jobs} selected={job?.id ?? null} onSelect={setSelected} />
+              {job && <TranscriptView job={job} account={account(job)} />}
+            </>
+          )}
+        </main>
+        <SidePanel settings={<SettingsPanel settings={settings} onChange={setSettings} gpu={gpu} />} jobs={t.jobs} onSelect={setSelected} />
+      </div>
+      <BottomBar job={job} onCancel={(id) => t.cancel(id)} />
+      {over && (
+        <div className="drop-hint" aria-hidden="true">
+          <Icon name="upload" size={36} />
+          Drop to transcribe
+        </div>
+      )}
       {accounts && <SignInDialog open={signIn} onClose={() => setSignIn(false)} />}
-    </>
+    </div>
   );
 }
